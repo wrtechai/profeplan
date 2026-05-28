@@ -4,6 +4,23 @@ import { getUserProfile, checkAndRewardReferrer, getProfileByEmail } from '../se
 import { getRoleByEmail } from '../utils/authUtils';
 import { UserSession, UserProfile } from '../types';
 
+const AUTH_BOOT_TIMEOUT_MS = 6000;
+const PROFILE_FETCH_TIMEOUT_MS = 8000;
+
+const withTimeout = async <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise<T>((_, reject) => {
+                timeoutHandle = setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms);
+            }),
+        ]);
+    } finally {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
+};
+
 export const useProfeplanAuth = () => {
     const [session, setSession] = useState<UserSession | null>(() => {
         try {
@@ -22,6 +39,23 @@ export const useProfeplanAuth = () => {
     // CENTRALIZED AUTH LOGIC
     useEffect(() => {
         console.log('[Auth] Initializing Listener...');
+        let bootResolved = false;
+
+        // Boot guard: nunca deixar o app preso em loading indefinidamente.
+        withTimeout(supabase.auth.getSession(), AUTH_BOOT_TIMEOUT_MS, 'auth.getSession')
+            .then(({ data }) => {
+                if (!data?.session && !bootResolved) {
+                    bootResolved = true;
+                    setLoading(false);
+                }
+            })
+            .catch((err) => {
+                console.warn('[Auth] Boot session check failed, releasing loader:', err);
+                if (!bootResolved) {
+                    bootResolved = true;
+                    setLoading(false);
+                }
+            });
 
         const handleLogin = async (authSession: any) => {
             let profile: UserProfile | null = null;
@@ -33,9 +67,34 @@ export const useProfeplanAuth = () => {
 
                 console.log(`[Auth] 🔑 Starting Login Sequence for: ${userEmail}`);
 
+                // 0. FAIL-OPEN: estabelece sessão imediatamente para não travar login.
+                // O perfil detalhado é hidratado em background.
+                const baseSession: UserSession = {
+                    id: userId,
+                    email: userEmail || '',
+                    role: 'TEACHER' as any,
+                    accessLevel: 'BASICO' as any,
+                    isLoggedIn: true,
+                    isEmailConfirmed: true,
+                };
+                setSession((prev) => {
+                    const isIdentical = prev?.id === baseSession.id && prev?.isLoggedIn === true;
+                    return isIdentical ? prev : baseSession;
+                });
+                try {
+                    localStorage.setItem('profeplan_session', JSON.stringify(baseSession));
+                    localStorage.setItem('supabase_user_id', userId);
+                } catch (e) {
+                    console.warn('[Auth] Initial session LS write failed', e);
+                }
+
                 // 1. Fetch Profile
                 console.log('[Auth] 📡 Fetching profile...');
-                profile = await getUserProfile(userId, userEmail);
+                profile = await withTimeout(
+                    getUserProfile(userId, userEmail),
+                    PROFILE_FETCH_TIMEOUT_MS,
+                    'getUserProfile'
+                );
 
                 if (!profile) {
                     console.warn(`[Auth] ⚠️ Profile not found for ID ${userId}. Status: Mismatch/Missing.`);
@@ -102,7 +161,7 @@ export const useProfeplanAuth = () => {
                     profile.is_unlimited = true;
                 }
 
-                // 5. CONSOLIDATE SESSION
+                // 5. CONSOLIDATE SESSION (upgrade da sessão base com dados reais de perfil)
                 const roleMapping = (profile?.is_admin || profile?.role === 'admin') ? 'ADMIN' : (profile?.role === 'manager' ? 'SCHOOL_MANAGER' : 'TEACHER');
 
                 const newSession: UserSession = {
@@ -141,9 +200,11 @@ export const useProfeplanAuth = () => {
                 console.log('[Auth] ✅ Login sequence finished.');
             } catch (err: any) {
                 console.error('[Auth] 🚨 Fatal error in handleLogin:', err?.message || err);
+                // Não derruba sessão autenticada por erro de perfil; apenas mantém perfil nulo.
                 setUserProfile(null);
             } finally {
                 console.log('[Auth] 🏁 handleLogin finalized.');
+                bootResolved = true;
                 setLoading(false);
             }
         };
@@ -161,6 +222,7 @@ export const useProfeplanAuth = () => {
                     // Logic for INITIAL_SESSION with no authSession
                     if (event === 'INITIAL_SESSION') {
                         console.log('[Auth] ℹ️ Initial session checked - No active persistent session found.');
+                        bootResolved = true;
                         setLoading(false);
                     }
                 }
@@ -174,8 +236,10 @@ export const useProfeplanAuth = () => {
                     localStorage.removeItem('supabase_user_id');
                     localStorage.removeItem('supabase.auth.token'); // standard supabase key
                 } catch (e) { }
+                bootResolved = true;
                 setLoading(false);
             } else {
+                bootResolved = true;
                 setLoading(false);
             }
         });

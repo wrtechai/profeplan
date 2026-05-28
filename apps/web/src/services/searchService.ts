@@ -87,6 +87,10 @@ export const searchCurriculum = async (
     // Versão apenas-texto do searchCurriculum: não gera embeddings,
     // delega a relevância ao RPC no Supabase (query_text based).
     try {
+        const controller = new AbortController();
+        const timeoutMs = 12000;
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
         const rpcPromise = supabase.rpc('search_curriculum_rag', {
             query_text: queryText,
             match_threshold: matchThreshold,
@@ -94,19 +98,27 @@ export const searchCurriculum = async (
             filter_disciplina: filters?.disciplina || null,
             filter_ano: filters?.ano || null,
             filter_periodo: filters?.periodo || null
-        });
+        }).abortSignal(controller.signal);
 
-        const timeoutPromise = new Promise<unknown>((_, reject) =>
-            setTimeout(() => reject(new Error("RAG Timeout")), 15000) // 15s Timeout
-        );
-
-        const { data, error } = await Promise.race([rpcPromise, timeoutPromise]) as { data: unknown; error: unknown };
+        const { data, error } = await rpcPromise as { data: unknown; error: unknown };
+        clearTimeout(timeoutId);
 
         if (error) throw error;
         return data || [];
 
     } catch (error) {
-        console.error("Erro ou Timeout na busca de currículo (RAG):", error);
+        const code = String((error as any)?.code || '');
+        const message = String((error as any)?.message || '');
+        const isAbort = (error as any)?.name === 'AbortError' || message.toLowerCase().includes('abort');
+        const isMissingRpc = code === 'PGRST202' || message.toLowerCase().includes('schema cache');
+        if (isAbort) {
+            console.warn("Busca de currículo (RAG) abortada por timeout de cliente.");
+        } else if (isMissingRpc) {
+            // Ambiente sem a RPC esperada: degradamos para fluxo sem contexto curricular.
+            console.warn("RPC search_curriculum_rag indisponível no Supabase (schema cache). Usando fallback sem RAG.");
+        } else {
+            console.error("Erro ou Timeout na busca de currículo (RAG):", error);
+        }
         // Fail gracefully: proceed without context
         return [];
     }

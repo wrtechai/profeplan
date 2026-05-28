@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Save, AlertCircle, BookOpen, GraduationCap } from 'lucide-react';
-import { supabase } from '../../../services/supabaseClient';
-import { TeacherEvaluationSchema, pdiTeacherEvaluationForm, AutonomyLevel, ComprehensionLevel } from '../../../types/pdi-schema';
+import { supabase } from '@/services/supabaseClient';
+import { TeacherEvaluationSchema, pdiTeacherEvaluationForm, AutonomyLevel, ComprehensionLevel } from '@/types/pdi-schema';
 
 interface StudentAssessmentFormProps {
     studentId: string;

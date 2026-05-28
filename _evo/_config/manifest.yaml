@@ -1,0 +1,25 @@
+installation:
+  version: 1.0.6
+  installDate: 2026-03-17T13:36:45.960Z
+  lastUpdated: 2026-03-17T13:36:45.960Z
+modules:
+  - name: core
+    version: 1.0.6
+    installDate: 2026-03-17T13:36:45.960Z
+    lastUpdated: 2026-03-17T13:36:45.960Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+  - name: bmm
+    version: 1.0.6
+    installDate: 2026-03-17T13:36:45.845Z
+    lastUpdated: 2026-03-17T13:36:45.960Z
+    source: built-in
+    npmPackage: null
+    repoUrl: null
+ides:
+  - cursor
+  - claude-code
+  - codex
+  - github-copilot
+  - antigravity

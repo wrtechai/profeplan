@@ -22,28 +22,78 @@ type CompletionResponse = {
     }>;
 };
 
-const callAiBackend = async (payload: CompletionRequest): Promise<CompletionResponse> => {
-    const response = await fetch("/api/ai", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-    });
+const getAiEndpoints = (): string[] => {
+    const envBase = (import.meta as any)?.env?.VITE_FREEDAY_API_BASE as string | undefined;
+    const normalizedBase = envBase?.trim()?.replace(/\/+$/, '');
+    const endpoints = ["/api/ai"];
 
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(data?.error || `Falha no proxy de IA (HTTP ${response.status})`);
+    // Fallback estável para ambientes sem rota local/serverless.
+    const defaultRemoteBase = "https://profeplan.vercel.app";
+    const prodSiteBase = "https://www.profeplan.com.br";
+
+    // Evita duplicatas e tenta múltiplas opções de backend.
+    const candidates = [
+        normalizedBase,
+        defaultRemoteBase,
+        prodSiteBase,
+    ].filter(Boolean) as string[];
+
+    for (const base of candidates) {
+        endpoints.push(`${base}/api/ai`);
     }
 
-    const text = typeof data?.text === "string" ? data.text : "";
-    return {
-        choices: [
-            {
-                message: {
-                    content: text,
+    // Também tenta a origem atual quando em domínio de produção customizado.
+    if (typeof window !== "undefined" && window.location?.origin) {
+        endpoints.push(`${window.location.origin.replace(/\/+$/, "")}/api/ai`);
+    }
+    return Array.from(new Set(endpoints));
+};
+
+const callAiBackend = async (payload: CompletionRequest): Promise<CompletionResponse> => {
+    const endpoints = getAiEndpoints();
+    let lastError = '';
+
+    for (const endpoint of endpoints) {
+        let response: Response;
+        try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 12000);
+            response = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+                signal: controller.signal,
+            }).finally(() => {
+                clearTimeout(timeout);
+            });
+        } catch (err) {
+            lastError = `Falha de rede no proxy de IA (${endpoint}): ${err instanceof Error ? err.message : String(err)}`;
+            continue;
+        }
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            lastError = data?.error || `Falha no proxy de IA (${endpoint}) (HTTP ${response.status})`;
+            // 404/405 em ambiente local: tenta próximo endpoint.
+            if (response.status === 404 || response.status === 405) {
+                continue;
+            }
+            throw new Error(lastError);
+        }
+
+        const text = typeof data?.text === "string" ? data.text : "";
+        return {
+            choices: [
+                {
+                    message: {
+                        content: text,
+                    },
                 },
-            },
-        ],
-    };
+            ],
+        };
+    }
+
+    throw new Error(lastError || "Falha no proxy de IA: nenhum endpoint disponível.");
 };
 
 const client = {

@@ -1,0 +1,24 @@
+{
+  "granularity": "module",
+  "rationale": "Monorepo com pastas top-level claras (`apps/`, `packages/`, `infra/`, `android/`) indicando organização por módulos",
+  "signals": [
+    { "type": "top_level_folders", "evidence": ["apps/", "packages/", "infra/", "android/"] }
+  ],
+  "organization_suggestion": {
+    "granularity": "module",
+    "features": [],
+    "scout_suggestion": "module",
+    "decided_at": "2026-05-27T12:00:00Z"
+  },
+  "languages": {
+    "typescript": "present",
+    "python": "present",
+    "sql": "present",
+    "java_kotlin": "present"
+  },
+  "entry_points": [
+    "package.json (raiz)",
+    "apps/web (workspace)",
+    "gradlew / build.gradle (Android)"
+  ]
+}

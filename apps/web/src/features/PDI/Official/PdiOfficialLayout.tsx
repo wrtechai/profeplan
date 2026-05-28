@@ -12,8 +12,8 @@ import { Section4Psychomotor } from './sections/Section4_Psychomotor';
 import { Section5Cognitive } from './sections/Section5_Cognitive';
 import { Section6Communication } from './sections/Section6_Communication';
 import { Section7TeacherEval } from './sections/Section7_TeacherEval';
-import { useProfeplanAuth } from '../../../hooks/useProfeplanAuth';
 import { supabase } from '../../../services/supabaseClient';
+import { getUserProfile } from '../../../services/ProfileService';
 
 // Placeholder for other sections
 const ComingSoon = ({ title }: { title: string }) => (
@@ -30,7 +30,7 @@ export const PdiOfficialLayout: React.FC = () => {
     const [activeSection, setActiveSection] = useState<string>('institutional');
     const [pdiId, setPdiId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
-    const { userProfile } = useProfeplanAuth();
+    const [userProfile, setUserProfile] = useState<any>(null);
     const [studentName, setStudentName] = useState<string>('');
 
     // Initialize React Hook Form
@@ -50,6 +50,18 @@ export const PdiOfficialLayout: React.FC = () => {
     });
 
     const { reset, getValues } = methods;
+
+    useEffect(() => {
+        const loadCurrentProfile = async () => {
+            const { data: sessionData } = await supabase.auth.getSession();
+            const userId = sessionData.session?.user?.id;
+            const userEmail = sessionData.session?.user?.email;
+            if (!userId) return;
+            const profile = await getUserProfile(userId, userEmail || undefined);
+            setUserProfile(profile || null);
+        };
+        loadCurrentProfile();
+    }, []);
 
     // Load PDI Data
     useEffect(() => {

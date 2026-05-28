@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from '../types/database';
 
 /**
  * Supabase Client Initialization
@@ -44,4 +45,4 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 // Initialize the client. This will throw if supabaseUrl is missing or invalid.
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey);

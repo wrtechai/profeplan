@@ -1,0 +1,4 @@
+dist/
+build/
+android/app/build/
+node_modules/

@@ -24,6 +24,7 @@ dist-ssr/
 
 # Build
 build/
+android/app/build/
 *.log
 sw-dummy.js
 workbox-*.js

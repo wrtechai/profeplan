@@ -1,0 +1,41 @@
+{
+  "modules": [
+    {
+      "name": "apps-web",
+      "path": "apps/web",
+      "languages": ["typescript", "javascript"],
+      "entry_points": ["apps/web (workspace)"]
+    },
+    {
+      "name": "packages-graphics-profeplan",
+      "path": "packages/graphics-profeplan",
+      "languages": ["typescript", "javascript"]
+    },
+    {
+      "name": "packages-industry-curriculum",
+      "path": "packages/industry-curriculum",
+      "languages": ["typescript", "javascript"]
+    },
+    {
+      "name": "packages-industry-pnld",
+      "path": "packages/industry-pnld",
+      "languages": ["typescript", "javascript"]
+    },
+    {
+      "name": "api",
+      "path": "api",
+      "languages": ["typescript"]
+    },
+    {
+      "name": "infra-supabase",
+      "path": "infra/supabase",
+      "languages": ["sql", "typescript"],
+      "entry_points": ["infra/supabase/migrations/", "infra/supabase/functions/"]
+    },
+    {
+      "name": "android-app",
+      "path": "android/app",
+      "languages": ["kotlin", "groovy"]
+    }
+  ]
+}

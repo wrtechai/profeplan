@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Save, FileText, Calendar, BookOpen, Clock, Target, CheckCircle2, Sparkles, PenTool, Book, Loader2 } from 'lucide-react';
 import { useGlobalPlanning, TermPlan } from '../../contexts/GlobalPlanningContext';
 import { PlanningAuthority } from '../../services/PlanningAuthorityService';
-import { KnowledgeManifest } from '../../components/Governance/KnowledgeManifest';
 import { saveGeneratedContent } from '../../services/databaseService';
 import { saveTermPlan } from './TermPlanningService';
 import { exportToDocx } from '../../services/exportService';
@@ -221,7 +220,8 @@ const TermPlanningManager: React.FC<TermPlanningManagerProps> = ({ userId, setti
                 <p className="text-slate-500 font-medium">Defina o contexto global para o período letivo.</p>
             </div>
 
-            <KnowledgeManifest />
+            {/* Manifesto desativado no carregamento automático para evitar timeout pesado
+               em ambientes com latência no Supabase durante geração. */}
 
             <div className="bg-white rounded-[2rem] shadow-xl border border-slate-100 p-4 md:p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 relative overflow-hidden">
                 {/* Left Col */}

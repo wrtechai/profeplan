@@ -1,6 +1,32 @@
 // Central type exports
 export * from './pdi';
 export * from './pdi-schema';
+export * from './database';
+
+// Re-export database types with aliases for backward compatibility
+export type {
+  Profile as UserProfile,
+  School,
+  Class,
+  Student,
+  Lesson,
+  Assessment,
+  PdiDocument,
+  TermPlan,
+  TeacherSchoolLink,
+  UserFeedbackPreferences,
+  UserSession,
+  SchoolStats,
+  PdiBlock10Entry,
+  Block10EvaluationInput,
+  ChatMessage,
+  ChatPart,
+  CompletionRequest,
+  CompletionResponse,
+  UserRole,
+  AccessLevel,
+  JsonValue
+} from './database';
 
 // Additional type exports for Assessment
 export interface Question {
@@ -13,47 +39,3 @@ export interface Question {
 
 // Re-export PDIProfileData as PdiData for backward compatibility
 export type { PDIProfileData as PdiData } from './pdi-schema';
-
-// User Profile type
-export interface UserProfile {
-    id: string;
-    email: string;
-    name?: string;
-    role?: 'teacher' | 'supervisor' | 'admin';
-    school_name?: string;
-    city?: string;
-    school?: {
-        name?: string;
-        city?: string;
-        sre?: string;
-    };
-}
-
-// Term Plan types
-export interface TermPlan {
-    id: string;
-    period: number;
-    regime: 'Bimestre' | 'Trimestre';
-    subject: string;
-    grade: string;
-    level: string;
-    workloadWeekly: number;
-    reserves: {
-        monthlyExam: boolean;
-        termExam: boolean;  // Changed from bimonthlyExam to termExam
-        recovery: boolean;
-    };
-    totalClasses: number;
-    gradingGrid: {
-        vistos: number;
-        trabalhos: number;
-        monthlyExam: number;
-        termExam: number;  // Changed from bimonthlyExam
-        others: number;
-    };
-    stateBase: string;
-    educationSphere: string;
-    generatedText: string;
-    lessons?: any[];
-    created_at?: string;
-}

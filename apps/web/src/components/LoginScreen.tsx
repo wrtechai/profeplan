@@ -25,7 +25,8 @@ const isRetryableAuthError = (err: any): boolean => {
     message.includes('gateway timeout') ||
     message.includes('failed to fetch') ||
     message.includes('network') ||
-    message.includes('timeout')
+    message.includes('timeout') ||
+    message.includes('too many concurrent token refresh requests')
   );
 };
 
@@ -39,6 +40,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
   const [successMsg, setSuccessMsg] = useState('');
 
   const isMounted = React.useRef(true);
+  const signInInFlightRef = React.useRef<Promise<{ data: any; error: any }> | null>(null);
   useEffect(() => {
     return () => { isMounted.current = false; };
   }, []);
@@ -53,6 +55,12 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
 
       if (!error) return { data, error: null };
 
+      const message = String(error?.message || '').toLowerCase();
+      if (message.includes('too many concurrent token refresh requests')) {
+        // Limpa apenas sessão local antes de nova tentativa para evitar corrida de refresh.
+        await supabase.auth.signOut({ scope: 'local' });
+      }
+
       if (!isRetryableAuthError(error) || attempt >= RETRY_DELAYS_MS.length) {
         return { data: null, error };
       }
@@ -65,6 +73,17 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
       await delay(retryIn);
       attempt += 1;
     }
+  };
+
+  const signInWithMutex = (cleanEmail: string, rawPassword: string) => {
+    if (signInInFlightRef.current) {
+      return signInInFlightRef.current;
+    }
+    const inFlight = signInWithRetry(cleanEmail, rawPassword).finally(() => {
+      signInInFlightRef.current = null;
+    });
+    signInInFlightRef.current = inFlight;
+    return inFlight;
   };
 
   const handleEmailAuth = async (e: React.FormEvent) => {
@@ -127,7 +146,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
         const cleanEmail = email.trim();
         console.log('[LoginScreen] Attempting Login:', cleanEmail);
 
-        const { data, error } = await signInWithRetry(cleanEmail, password);
+        const { data, error } = await signInWithMutex(cleanEmail, password);
 
         if (error) {
           throw error;
@@ -194,6 +213,8 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
                   <div className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 flex items-center justify-center font-bold text-xs pointer-events-none group-focus-within:text-blue-500 transition-colors">Aa</div>
                   <input
                     type="text"
+                  name="fullName"
+                  autoComplete="name"
                     required={isSignUp}
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
@@ -210,6 +231,8 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
                 <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 group-focus-within:text-blue-500 transition-colors" />
                 <input
                   type="email"
+                  name="email"
+                  autoComplete="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -225,6 +248,8 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, initialMode = 'login
                 <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500 group-focus-within:text-blue-500 transition-colors" />
                 <input
                   type="password"
+                  name="password"
+                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}

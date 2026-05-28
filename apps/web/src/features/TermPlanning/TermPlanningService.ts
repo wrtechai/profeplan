@@ -2,6 +2,9 @@ import { supabase } from '../../services/supabaseClient';
 import { TermPlan } from '../../types';
 
 const LOCAL_STORAGE_KEY = 'profeplan_term_plans';
+const TERM_PLANS_CACHE_TTL_MS = 15000;
+const termPlansCache = new Map<string, { ts: number; data: TermPlan[] }>();
+const termPlansInFlight = new Map<string, Promise<TermPlan[]>>();
 
 /**
  * Salva um plano trimestral (Local + Supabase)
@@ -70,6 +73,18 @@ export const saveTermPlan = async (plan: TermPlan, userId: string): Promise<Term
  * Busca os planejamentos (✅ FONTE ÚNICA: term_plans)
  */
 export const fetchTermPlans = async (userId: string): Promise<TermPlan[]> => {
+    const now = Date.now();
+    const cached = termPlansCache.get(userId);
+    if (cached && now - cached.ts < TERM_PLANS_CACHE_TTL_MS) {
+        return cached.data;
+    }
+
+    const inFlight = termPlansInFlight.get(userId);
+    if (inFlight) {
+        return inFlight;
+    }
+
+    const fetchPromise = (async () => {
     try {
         if (!supabase) {
             console.error("[CRITICAL] Supabase client not initialized in TermPlanningService");
@@ -118,61 +133,65 @@ export const fetchTermPlans = async (userId: string): Promise<TermPlan[]> => {
         }
 
         // Fallback: Planos salvos como documentos em generated_contents
-        try {
-            const { data: genericData, error: genericError } = await supabase
-                .from('generated_contents')
-                .select('*')
-                .eq('user_id', userId)
-                .eq('type', 'trimestral')
-                .order('created_at', { ascending: false });
+        const structuredTimeout = plans.length === 0;
+        if (structuredTimeout) {
+            try {
+                const { data: genericData, error: genericError } = await supabase
+                    .from('generated_contents')
+                    .select('*')
+                    .eq('user_id', userId)
+                    .eq('type', 'trimestral')
+                    .order('created_at', { ascending: false })
+                    .limit(100);
 
-            if (genericError) {
-                console.error('[DEBUG] Generic Fetch Error:', genericError);
-            } else if (genericData && genericData.length > 0) {
-                const toKey = (p: { subject: string; grade: string; period: number; regime: string }) =>
-                    `${p.subject}`.toLowerCase().trim() +
-                    `|${p.grade}`.toLowerCase().trim() +
-                    `|${p.period}` +
-                    `|${p.regime}`.toLowerCase().trim();
+                if (genericError) {
+                    console.error('[DEBUG] Generic Fetch Error:', genericError);
+                } else if (genericData && genericData.length > 0) {
+                    const toKey = (p: { subject: string; grade: string; period: number; regime: string }) =>
+                        `${p.subject}`.toLowerCase().trim() +
+                        `|${p.grade}`.toLowerCase().trim() +
+                        `|${p.period}` +
+                        `|${p.regime}`.toLowerCase().trim();
 
-                const existingKeys = new Set(plans.map(p => toKey({
-                    subject: p.subject,
-                    grade: p.grade,
-                    period: p.period,
-                    regime: p.regime
-                })));
-
-                const fallbackPlans = genericData
-                    .map((item: any) => {
-                        const meta = parseTitleMetadata(item.title || '', item.content || '');
-                        return {
-                            id: item.id,
-                            subject: meta.subject,
-                            grade: meta.grade,
-                            period: meta.period,
-                            regime: meta.regime as TermPlan['regime'],
-                            level: 'Ensino Médio',
-                            workloadWeekly: 2,
-                            reserves: { monthlyExam: false, termExam: false, recovery: false },
-                            totalClasses: 0,
-                            gradingGrid: { vistos: 0, trabalhos: 0, monthlyExam: 0, termExam: 0, others: 0 },
-                            stateBase: 'Geral',
-                            educationSphere: 'Geral',
-                            generatedText: item.content || '',
-                            created_at: item.created_at
-                        } as TermPlan;
-                    })
-                    .filter(plan => !existingKeys.has(toKey({
-                        subject: plan.subject,
-                        grade: plan.grade,
-                        period: plan.period,
-                        regime: plan.regime
+                    const existingKeys = new Set(plans.map(p => toKey({
+                        subject: p.subject,
+                        grade: p.grade,
+                        period: p.period,
+                        regime: p.regime
                     })));
 
-                plans = [...plans, ...fallbackPlans];
+                    const fallbackPlans = genericData
+                        .map((item: any) => {
+                            const meta = parseTitleMetadata(item.title || '', item.content || '');
+                            return {
+                                id: item.id,
+                                subject: meta.subject,
+                                grade: meta.grade,
+                                period: meta.period,
+                                regime: meta.regime as TermPlan['regime'],
+                                level: 'Ensino Médio',
+                                workloadWeekly: 2,
+                                reserves: { monthlyExam: false, termExam: false, recovery: false },
+                                totalClasses: 0,
+                                gradingGrid: { vistos: 0, trabalhos: 0, monthlyExam: 0, termExam: 0, others: 0 },
+                                stateBase: 'Geral',
+                                educationSphere: 'Geral',
+                                generatedText: item.content || '',
+                                created_at: item.created_at
+                            } as TermPlan;
+                        })
+                        .filter(plan => !existingKeys.has(toKey({
+                            subject: plan.subject,
+                            grade: plan.grade,
+                            period: plan.period,
+                            regime: plan.regime
+                        })));
+
+                    plans = [...plans, ...fallbackPlans];
+                }
+            } catch (e) {
+                console.warn('Generic fetch failed', e);
             }
-        } catch (e) {
-            console.warn('Generic fetch failed', e);
         }
 
         // Fallback: Mescla com LocalStorage se Supabase falhar
@@ -187,10 +206,19 @@ export const fetchTermPlans = async (userId: string): Promise<TermPlan[]> => {
         }
 
         console.log(`[DEBUG] Total merged plans returned: ${plans.length}`);
+        termPlansCache.set(userId, { ts: Date.now(), data: plans });
         return plans;
     } catch (criticalError) {
         console.error("[CRITICAL] Unhandled error in fetchTermPlans:", criticalError);
         return [];
+    }
+    })();
+
+    termPlansInFlight.set(userId, fetchPromise);
+    try {
+        return await fetchPromise;
+    } finally {
+        termPlansInFlight.delete(userId);
     }
 };
 

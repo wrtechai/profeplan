@@ -1,0 +1,26 @@
+---
+description: Regras para uso da documentação PROFEPLAN por agentes e devs
+alwaysApply: true
+---
+
+# Uso obrigatório da documentação PROFEPLAN
+
+- Antes de **qualquer** alteração relevante em código, agentes e devs devem:
+  - Ler `docs/index.md` como porta de entrada.
+  - Seguir os apontamentos para:
+    - `overview-profeplan.md`
+    - `arquitetura-geral-profeplan.md`
+    - `modulo-alunos-turmas-pdi.md`
+    - `fluxos-criticos-e-guardrails.md`
+    - `guia-para-agentes-e-devs.md`
+
+- Para mudanças que envolvam:
+  - Turmas, alunos, inclusão ou PDI:
+    - É **obrigatório** alinhar-se a `modulo-alunos-turmas-pdi.md` e `fluxos-criticos-e-guardrails.md`.
+  - Planejamento, BNCC, PNLD, simulados ou avaliações:
+    - Verificar guardrails nesses mesmos arquivos antes de ajustar prompts, serviços ou schemas.
+
+- Agentes de código (LLMs) devem:
+  - Tratar esses arquivos como **fonte de verdade funcional**.
+  - Explicitar na resposta quando uma decisão está sendo guiada por algum desses documentos.
+

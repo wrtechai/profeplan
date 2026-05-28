@@ -115,16 +115,31 @@ export const PlanningAuthority = {
         }
 
         // Tenta buscar pelo menos 1 chunk relevante
-        const { count, error } = await supabase
+        const queryPromise = supabase
             .from('curriculos_mg')
             .select('id', { count: 'exact', head: true })
             .ilike('metadata->>disciplina', `%${intent.subject}%`)
             .ilike('metadata->>ano_escolar', intent.grade) // Já deve vir normalizado validation
             .limit(1);
 
+        const timeoutPromise = new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('knowledge_base_check_timeout')), 4000)
+        );
+
+        let count: number | null = 0;
+        let error: any = null;
+        try {
+            const result = await Promise.race([queryPromise, timeoutPromise]) as { count: number | null; error: any };
+            count = result.count;
+            error = result.error;
+        } catch (e: any) {
+            console.warn('⚠️ Knowledge base check timeout. Proceeding with fail-open policy.');
+            return true;
+        }
+
         if (error) {
             console.error("Erro ao checar Knowledge Base:", error);
-            return false; // Fail safe? Ou Fail block? Vamos assumir false para avisar.
+            return true; // Fail-open para não bloquear geração por instabilidade de leitura.
         }
 
         return (count || 0) > 0;
@@ -207,7 +222,8 @@ PERFIL: Você fala como um Coordenador Pedagógico experiente conversando com um
         try {
             const { data, error } = await supabase
                 .from('curriculos_mg')
-                .select('metadata');
+                .select('metadata')
+                .limit(300);
 
             if (error) throw error;
 

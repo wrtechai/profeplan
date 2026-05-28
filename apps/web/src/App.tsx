@@ -136,7 +136,7 @@ const App: React.FC = () => {
       }, 10000);
       return () => clearTimeout(timer);
     }
-  }, [loading]);
+  }, [loading, session?.isLoggedIn]);
 
   useEffect(() => {
     // HYDRATION: Sync settings with userProfile (Source of Truth)
@@ -229,7 +229,9 @@ const App: React.FC = () => {
 
   if (loading && !showEmergencyReset) return <PageLoader />;
 
-  if (showEmergencyReset && loading) {
+  // Só mostra reset de emergência para sessão autenticada.
+  // Sem login, preferimos liberar acesso à tela de login.
+  if (showEmergencyReset && loading && session?.isLoggedIn) {
     return (
       <div className="flex flex-col items-center justify-center h-screen w-screen bg-slate-950 text-white p-6 text-center">
         <Loader2 className="animate-spin w-12 h-12 text-blue-500 mb-6" />

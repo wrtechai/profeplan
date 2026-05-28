@@ -1,0 +1,17 @@
+{
+  "source": "infra/supabase/migrations",
+  "tables": [
+    "subject_aliases",
+    "pnld_livros",
+    "pnld_livros_conteudo",
+    "pending_teachers",
+    "schools",
+    "pdi_documents",
+    "referrals",
+    "curriculos_mg",
+    "user_memories",
+    "pdi_logs"
+  ],
+  "notes": "Resumo inicial — executar parser DDL para extras (colunas, constraints, índices).",
+  "generated_at": "2026-05-27T12:10:00Z"
+}

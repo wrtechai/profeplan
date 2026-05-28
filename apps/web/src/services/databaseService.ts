@@ -1,5 +1,9 @@
 import { supabase } from './supabaseClient';
 
+const GENERATED_CONTENTS_CACHE_TTL_MS = 15000;
+const generatedContentsCache = new Map<string, { ts: number; data: any[] }>();
+const generatedContentsInFlight = new Map<string, Promise<any[]>>();
+
 /**
  * Salva o conteúdo gerado pela IA no banco de dados.
  */
@@ -34,19 +38,65 @@ export const saveGeneratedContent = async (
 /**
  * Busca todos os conteúdos gerados por um usuário.
  */
-export const getGeneratedContents = async (userId: string) => {
-  const { data, error } = await supabase
-    .from('generated_contents')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    console.error("Erro ao buscar conteúdos:", error.message);
-    return [];
+export const getGeneratedContents = async (userId: string, forceRefresh: boolean = false) => {
+  const now = Date.now();
+  const cached = generatedContentsCache.get(userId);
+  if (!forceRefresh && cached && now - cached.ts < GENERATED_CONTENTS_CACHE_TTL_MS) {
+    return cached.data;
   }
 
-  return data;
+  const inFlight = generatedContentsInFlight.get(userId);
+  if (!forceRefresh && inFlight) {
+    return inFlight;
+  }
+
+  const fetchPromise = (async () => {
+    const baseQuery = supabase
+      .from('generated_contents')
+      .select('id, user_id, type, folder, title, content, created_at');
+
+    // Estratégia 1: consulta principal (mais completa e ordenada)
+    const primary = await baseQuery
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(200);
+
+    if (!primary.error) {
+      const rows = primary.data || [];
+      generatedContentsCache.set(userId, { ts: Date.now(), data: rows });
+      return rows;
+    }
+
+    const primaryMsg = String(primary.error.message || '');
+    const isStatementTimeout = primaryMsg.toLowerCase().includes('statement timeout');
+
+    // Estratégia 2: fallback resiliente para timeout (reduz custo da query)
+    if (isStatementTimeout) {
+      const fallback = await baseQuery
+        .eq('user_id', userId)
+        .limit(100);
+
+      if (!fallback.error) {
+        const rows = (fallback.data || []).sort(
+          (a: any, b: any) =>
+            new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+        );
+        generatedContentsCache.set(userId, { ts: Date.now(), data: rows });
+        console.warn('[databaseService] Timeout no ORDER BY. Fallback local aplicado para generated_contents.');
+        return rows;
+      }
+    }
+
+    console.error("Erro ao buscar conteúdos:", primary.error.message);
+    return [];
+  })();
+
+  generatedContentsInFlight.set(userId, fetchPromise);
+  try {
+    return await fetchPromise;
+  } finally {
+    generatedContentsInFlight.delete(userId);
+  }
 };
 
 /**
