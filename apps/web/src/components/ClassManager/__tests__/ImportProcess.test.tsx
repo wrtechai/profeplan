@@ -51,9 +51,14 @@ describe('ImportProcess', () => {
       ).toBeInTheDocument(),
     );
 
-    expect(
-      screen.getByText(/Encontramos 2 alunos/i),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByText((_, node) =>
+          (node?.tagName === 'P' &&
+            node.textContent?.replace(/\s+/g, ' ').includes('Encontramos 2 alunos')) ?? false,
+        ),
+      ).toBeInTheDocument(),
+    );
 
     fireEvent.click(
       screen.getByRole('button', { name: /Confirmar e Salvar/i }),

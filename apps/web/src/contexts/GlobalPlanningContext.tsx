@@ -47,9 +47,16 @@ export const GlobalPlanningProvider: React.FC<{ children: ReactNode }> = ({ chil
 
             // If no explicit ID, try session
             if (!targetUserId) {
-                const { data: session } = await supabase.auth.getSession();
-                if (session.session?.user) {
-                    targetUserId = session.session.user.id;
+                // Normalize different mock/SDK return shapes and guard against undefined.
+                let rawSessionResult: any;
+                try {
+                    rawSessionResult = await supabase.auth.getSession();
+                } catch {
+                    rawSessionResult = undefined;
+                }
+                const sessionData = rawSessionResult?.data ?? rawSessionResult?.session ?? undefined;
+                if (sessionData?.session?.user) {
+                    targetUserId = sessionData.session.user.id;
                 }
             }
 
