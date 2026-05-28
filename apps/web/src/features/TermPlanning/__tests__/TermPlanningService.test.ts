@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { saveTermPlan, fetchTermPlans } from '../TermPlanningService';
-import type { TermPlan } from '../../../types';
 
-// Mock Supabase client
+// Hoist module mocks before importing the service under test to ensure
+// the mocked `supabase` client is used during module initialization.
 const upsertMock = vi.fn();
 const selectMock = vi.fn();
 const singleMock = vi.fn();
@@ -57,6 +56,10 @@ fromMock.mockImplementation((table: string) => {
   }
   return {} as any;
 });
+
+// Now import the module under test (after mocks are configured)
+import { saveTermPlan, fetchTermPlans } from '../TermPlanningService';
+import type { TermPlan } from '../../../types';
 
 describe('TermPlanningService - saveTermPlan & fetchTermPlans', () => {
   const userId = 'user-1';
